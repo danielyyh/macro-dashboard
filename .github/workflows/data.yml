@@ -1,4 +1,4 @@
-name: Data pipeline
+name: Data pipeline and site
 
 on:
   push:
@@ -63,8 +63,26 @@ jobs:
           for e in m["series"]:
               print(f"| {e['id']} | {e['status']} | {e.get('latest', '')} | {'; '.join(e['messages'])} |")
           EOF
-      - uses: actions/upload-artifact@v4
+      # The site plus today's data, packaged for GitHub Pages. Only reached if the build passed,
+      # so a bad day leaves yesterday's site live instead of publishing broken data.
+      - uses: actions/upload-pages-artifact@v3
         with:
-          name: site-data
-          path: site/data
+          path: site
           retention-days: 14
+
+  deploy:
+    needs: build-data
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
