@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import sources, transforms, validate
+from . import insights, sources, transforms, validate
 from .config import COUNTRIES, COUNTRY_NOTES, INDICATORS, SOURCES, US_CURVE, US_RECESSIONS, Indicator
 
 log = logging.getLogger("pipeline")
@@ -46,8 +46,8 @@ def load(ind: Indicator) -> pd.Series:
     return s
 
 
-def build_indicator(ind: Indicator, today: pd.Timestamp) -> tuple[dict | None, dict | None, dict]:
-    """Returns (snapshot entry, series entry, manifest entry)."""
+def build_indicator(ind: Indicator, today: pd.Timestamp) -> tuple[dict | None, dict | None, dict, pd.Series | None]:
+    """Returns (snapshot entry, series entry, manifest entry, the checked series)."""
     status = {"id": ind.id, "source": ind.source, "code": ind.code}
     try:
         s = load(ind)
@@ -55,11 +55,11 @@ def build_indicator(ind: Indicator, today: pd.Timestamp) -> tuple[dict | None, d
     except Exception as e:  # one bad source must not take down the run
         log.error("%s failed: %s", ind.id, e)
         log.debug(traceback.format_exc())
-        return None, None, {**status, "status": "error", "messages": [f"{type(e).__name__}: {e}"]}
+        return None, None, {**status, "status": "error", "messages": [f"{type(e).__name__}: {e}"]}, None
 
     if errors:
         log.error("%s rejected: %s", ind.id, "; ".join(errors))
-        return None, None, {**status, "status": "error", "messages": errors}
+        return None, None, {**status, "status": "error", "messages": errors}, None
 
     stale = validate.is_stale(s, ind.frequency, today)
     meta = {
@@ -80,7 +80,7 @@ def build_indicator(ind: Indicator, today: pd.Timestamp) -> tuple[dict | None, d
     entry = {**status, "status": "stale" if stale else "ok", "latest": snap["date"],
              "observations": len(s), "messages": warnings}
     log.info("%-18s %-6s latest %s  %s", ind.id, entry["status"], snap["date"], snap["value"])
-    return snap, series, entry
+    return snap, series, entry, s
 
 
 def build_us_curve(today: pd.Timestamp) -> dict:
@@ -124,15 +124,26 @@ def run(out: Path, today: pd.Timestamp | None = None) -> int:
 
     sources.prefetch_yahoo(sorted({i.code for i in INDICATORS if i.source == "yahoo"}))
 
-    snapshot = {cc: {**info, "note": COUNTRY_NOTES.get(cc), "indicators": {}} for cc, info in COUNTRIES.items()}
+    snapshot = {cc: {**info, "note": COUNTRY_NOTES.get(cc), "inflation_target": insights.INFLATION_TARGETS.get(cc),
+                     "indicators": {}} for cc, info in COUNTRIES.items()}
     series: dict[str, dict] = {cc: {} for cc in COUNTRIES}
     manifest_entries = []
+    checked: dict[str, dict[str, pd.Series]] = {cc: {} for cc in COUNTRIES}
     for ind in INDICATORS:
-        snap, ser, entry = build_indicator(ind, today)
+        snap, ser, entry, s = build_indicator(ind, today)
         manifest_entries.append(entry)
         if snap:
             snapshot[ind.country]["indicators"][ind.key] = snap
             series[ind.country][ind.key] = ser
+            checked[ind.country][ind.key] = s
+
+    for cc in COUNTRIES:
+        labels = {k: v["label"] for k, v in snapshot[cc]["indicators"].items()}
+        try:
+            snapshot[cc]["insights"] = insights.country_insights(cc, checked[cc], labels)
+        except Exception as e:  # a wording rule must never block the data
+            log.error("%s insights failed: %s", cc, e)
+            snapshot[cc]["insights"] = None
 
     extras = {}
     for name, fn in (("us_curve", lambda: build_us_curve(today)),

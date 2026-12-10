@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Global Macro Monitor</title>
+  <meta name="description" content="A plain-English read on growth, inflation, interest rates and markets across six major economies, refreshed every weekday from official sources.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M7 21l6-6 5 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" aria-label="Global Macro Monitor, home">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M7 21l6-6 5 4 8-9"/></svg>
+        <span>Global Macro Monitor</span>
+      </a>
+      <nav class="site-nav" aria-label="Pages">
+        <a href="./" aria-current="page">Dashboard</a>
+        <a href="how-it-works.html">How it works</a>
+        <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch between light and dark theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="controls">
+    <div class="wrap controls-row">
+      <div class="control">
+        <span class="control-label" id="economy-label">Economy</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="economy-label" id="country-picker"></div>
+      </div>
+      <div class="control">
+        <span class="control-label" id="range-label">Chart period</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="range-label" id="range-picker"></div>
+      </div>
+    </div>
+  </div>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="hero-headline">
+      <p class="eyebrow" id="hero-eyebrow"></p>
+      <h1 id="hero-headline" class="headline"></h1>
+      <p id="hero-updated" class="muted small"></p>
+      <div class="key-stats" id="key-stats" aria-label="Key numbers"></div>
+      <p id="country-note" class="note" hidden></p>
+    </section>
+
+    <div id="topics"></div>
+
+    <p id="load-error" class="error" role="alert" hidden></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <p class="footer-title">Global Macro Monitor</p>
+        <p>Built with Python, GitHub Actions and a hand-written SVG chart engine. Data refreshes every weekday at 6:30am Singapore time. <a href="how-it-works.html">See how it works</a> or <a href="https://github.com/danielyyh/macro-dashboard">read the code on GitHub</a>.</p>
+        <p class="small">For information only, not investment advice.</p>
+      </div>
+      <div>
+        <p class="footer-title">Sources</p>
+        <ul class="sources" id="sources"></ul>
+      </div>
+    </div>
+  </footer>
+  <div id="tooltip" class="tooltip" role="presentation" hidden></div>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it works · Global Macro Monitor</title>
+  <meta name="description" content="How the Global Macro Monitor collects, checks, interprets and publishes economic data every weekday.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M7 21l6-6 5 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <script type="module" src="js/how.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" aria-label="Global Macro Monitor, home">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M7 21l6-6 5 4 8-9"/></svg>
+        <span>Global Macro Monitor</span>
+      </a>
+      <nav class="site-nav" aria-label="Pages">
+        <a href="./">Dashboard</a>
+        <a href="how-it-works.html" aria-current="page">How it works</a>
+        <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch between light and dark theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="page-intro">
+      <p class="eyebrow">How it works</p>
+      <h1 class="headline">From official statistics to a plain-English answer, every weekday, with no server.</h1>
+      <p class="lead">A scheduled Python pipeline collects economic data from six official sources, checks it, turns it into readable conclusions and publishes it as static files. This page reads those same files to show the pipeline's live status.</p>
+    </section>
+
+    <ol class="flow" aria-label="The four steps of the pipeline">
+      <li class="flow-step">
+        <p class="step-num">Step 1</p>
+        <h3>Collect</h3>
+        <p>At 6:30am Singapore time each weekday, GitHub Actions starts a Python job that downloads <span data-count="series">39</span> data series from official sources: central banks, statistics offices and market data.</p>
+        <div class="tech"><span class="tag">Python</span><span class="tag">requests</span><span class="tag">GitHub Actions</span></div>
+      </li>
+      <li class="flow-step">
+        <p class="step-num">Step 2</p>
+        <h3>Check</h3>
+        <p>Every series is tested for impossible values, missing history, dates in the future and staleness. A failing source is left out rather than shown wrong. If more than a quarter fail, nothing is published that day.</p>
+        <div class="tech"><span class="tag">pandas</span><span class="tag">validation rules</span></div>
+      </li>
+      <li class="flow-step">
+        <p class="step-num">Step 3</p>
+        <h3>Interpret</h3>
+        <p>Simple, documented rules turn numbers into sentences: inflation against the 2% target, the central bank's last move, how far stocks are from their high. Each sentence traces back to a number and a threshold.</p>
+        <div class="tech"><span class="tag">rule engine</span><span class="tag">pytest</span></div>
+      </li>
+      <li class="flow-step">
+        <p class="step-num">Step 4</p>
+        <h3>Publish</h3>
+        <p>Results are saved as small JSON files next to this website. There is no server or database: pages load instantly, cost nothing to run and can't go down at the moment someone visits.</p>
+        <div class="tech"><span class="tag">JSON</span><span class="tag">static site</span><span class="tag">SVG charts</span></div>
+      </li>
+    </ol>
+
+    <section class="how-section" aria-labelledby="status-h">
+      <h2 id="status-h">Live pipeline status</h2>
+      <p id="status-intro">Loaded from the latest run's manifest.</p>
+      <div class="status-summary" id="status-summary"></div>
+      <div class="status-table"><table id="status-table" aria-describedby="status-intro"></table></div>
+    </section>
+
+    <section class="how-section" aria-labelledby="decisions-h">
+      <h2 id="decisions-h">Design decisions</h2>
+      <p>The choices behind the project, and the trade-off each one makes.</p>
+      <ul class="decisions">
+        <li>
+          <h3>Pre-computed, not live</h3>
+          <p>The first version fetched 25 years of data every time someone changed a dropdown, on a server that slept when idle, so it took a minute to load. Doing the work once a day ahead of time makes every visit instant, at the cost of data being up to a day old, which is fine for monthly and quarterly statistics.</p>
+        </li>
+        <li>
+          <h3>Official sources first</h3>
+          <p>Growth, inflation and interest rates come from FRED, the BIS, the OECD, Eurostat and Singapore's statistics department, which are the sources economists cite. Yahoo Finance is used only for daily market prices.</p>
+        </li>
+        <li>
+          <h3>Fail safe, not fail loud</h3>
+          <p>One broken source never takes the whole dashboard down. It is recorded in the status table above and the rest still publishes. A source that stops responding is skipped quickly instead of stalling the run.</p>
+        </li>
+        <li>
+          <h3>Units the way markets quote them</h3>
+          <p>Interest-rate changes are in basis points, growth and inflation changes in percentage points, and prices in percent. Mixing these up is a classic dashboard error: a 0.25 rate rise is 25 basis points, not 25%.</p>
+        </li>
+        <li>
+          <h3>Explain, don't just plot</h3>
+          <p>Each section answers a question an investor would ask, in a sentence, before showing a chart. Comparisons use a sensible yardstick: the central bank's target, the country's own 10-year norm, or the market's 52-week high.</p>
+        </li>
+        <li>
+          <h3>Accessible by default</h3>
+          <p>Every chart can be read with a keyboard, has a data table and a CSV download, and uses colours checked for colour-blind readers. Status labels pair colour with an icon and text, and there are separately designed light and dark themes.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="how-section" aria-labelledby="stack-h">
+      <h2 id="stack-h">Under the hood</h2>
+      <p>Python 3.12 with pandas and requests for the pipeline, pytest for the test suite, and GitHub Actions for scheduling and testing every change. The website is plain HTML, CSS and JavaScript with a hand-written SVG chart engine and no frameworks, so the whole site is under 100 KB. <a href="https://github.com/danielyyh/macro-dashboard">Browse the code on GitHub.</a></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p class="footer-title">Global Macro Monitor</p>
+      <p>For information only, not investment advice. <a href="./">Back to the dashboard</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>
