@@ -1,0 +1,67 @@
+name: Data pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 22:30 UTC every weekday: after the US close, 6:30am in Singapore.
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: pytest -q
+
+  build-data:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Fetch, check and build data
+        run: python -m pipeline.build --out site/data
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          p = pathlib.Path("site/data/manifest.json")
+          if not p.exists():
+              print("No manifest written."); raise SystemExit
+          m = json.loads(p.read_text())
+          s = m["summary"]
+          print(f"### Data run {m['generated_at']}\n")
+          print(f"{s['ok']} ok, {s['stale']} stale, {s['error']} failed (of {s['total']})\n")
+          print("| Series | Status | Latest | Notes |\n|---|---|---|---|")
+          for e in m["series"]:
+              print(f"| {e['id']} | {e['status']} | {e.get('latest', '')} | {'; '.join(e['messages'])} |")
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-data
+          path: site/data
+          retention-days: 14
