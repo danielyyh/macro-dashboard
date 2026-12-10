@@ -6,6 +6,7 @@ import pandas as pd
 import datetime
 import numpy as np
 import requests
+import os
 
 from pandas_datareader import wb
 
@@ -23,7 +24,9 @@ NEWS_COUNTRY_CODES = {
 }
 
 def get_news_headlines(country_code='us'):
-    api_key = '0fa37405cbc747eb9aef0b157fc28568' 
+    api_key = os.environ.get('NEWS_API_KEY')
+    if not api_key:
+        return ["News unavailable: NEWS_API_KEY is not set."]
     url = f'https://newsapi.org/v2/top-headlines?country={country_code}&apiKey={api_key}'
     try:
         r = requests.get(url)
@@ -410,5 +413,6 @@ def update_news(n, selected_country):
     return html.Ul([html.Li(h, style={'paddingBottom': '5px'}) for h in headlines])
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=10000)
+    app.run(debug=os.environ.get('DASH_DEBUG') == '1', host='0.0.0.0', port=int(os.environ.get('PORT', 10000)))
+
 
