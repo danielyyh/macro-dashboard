@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 import pandas as pd
 import requests
@@ -17,13 +20,17 @@ from urllib3.util.retry import Retry
 
 from .config import BIS_AREAS, HISTORY_START, OECD_AREAS
 
-TIMEOUT = 60
+TIMEOUT = 30
 USER_AGENT = "global-macro-dashboard-pipeline/1.0"
+
+
+class SourceError(RuntimeError):
+    """A download failed. The message never contains query strings (they can hold API keys)."""
 
 
 def _session() -> requests.Session:
     s = requests.Session()
-    retry = Retry(total=3, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504))
+    retry = Retry(total=2, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504))
     s.mount("https://", HTTPAdapter(max_retries=retry))
     s.headers["User-Agent"] = USER_AGENT
     return s
@@ -31,10 +38,28 @@ def _session() -> requests.Session:
 
 SESSION = _session()
 
+# Hosts that stopped responding during this run. Once a host times out, later requests to it
+# fail immediately instead of each waiting out its own timeouts and retries.
+_down_hosts: set[str] = set()
+
+
+def _redact(text: str) -> str:
+    return re.sub(r"(api_key=)[^&\s'\"]+", r"\1***", text)
+
 
 def _get(url: str, **params) -> str:
-    r = SESSION.get(url, params=params or None, timeout=TIMEOUT)
-    r.raise_for_status()
+    host = urlsplit(url).netloc
+    if host in _down_hosts:
+        raise SourceError(f"{host} did not respond earlier in this run; skipped")
+    try:
+        r = SESSION.get(url, params=params or None, timeout=TIMEOUT)
+    except (requests.ConnectionError, requests.Timeout) as e:
+        _down_hosts.add(host)
+        raise SourceError(f"{host} did not respond ({type(e).__name__})") from None
+    except requests.RequestException as e:   # e.g. retries exhausted on HTTP 5xx
+        raise SourceError(f"{host} request failed ({type(e).__name__})") from None
+    if not r.ok:
+        raise SourceError(f"{host} returned HTTP {r.status_code}: {_redact(r.text[:200])}")
     return r.text
 
 
@@ -64,7 +89,20 @@ def parse_fred_csv(text: str) -> pd.Series:
     return _clean(s)
 
 
+def parse_fred_api_json(text: str) -> pd.Series:
+    obs = json.loads(text)["observations"]
+    s = pd.Series([o["value"] for o in obs], index=pd.to_datetime([o["date"] for o in obs]))
+    return _clean(s)
+
+
 def fred(code: str) -> pd.Series:
+    """Uses the official FRED API when FRED_API_KEY is set (needed on cloud servers, which
+    FRED's public download link does not serve), otherwise the keyless CSV download."""
+    key = os.environ.get("FRED_API_KEY")
+    if key:
+        text = _get("https://api.stlouisfed.org/fred/series/observations", series_id=code,
+                    api_key=key, file_type="json", observation_start=HISTORY_START)
+        return parse_fred_api_json(text)
     text = _get("https://fred.stlouisfed.org/graph/fredgraph.csv", id=code, cosd=HISTORY_START)
     return parse_fred_csv(text)
 
@@ -162,11 +200,22 @@ _yahoo_cache: dict[str, pd.Series] = {}
 
 
 def prefetch_yahoo(tickers: list[str]) -> None:
-    """Download all tickers in one batch; individual lookups then hit the cache."""
+    """Download all tickers in one batch; individual lookups then hit the cache.
+
+    Sequential (threads=False): yfinance's threaded mode shares a SQLite cache that can
+    fail with 'database is locked'. Any ticker still missing is retried once on its own.
+    """
+    _yahoo_batch(tickers)
+    for t in tickers:
+        if t not in _yahoo_cache:
+            _yahoo_batch([t])
+
+
+def _yahoo_batch(tickers: list[str]) -> None:
     import yfinance as yf
 
     df = yf.download(tickers, start=HISTORY_START, interval="1d", auto_adjust=False,
-                     progress=False, group_by="ticker", threads=True)
+                     progress=False, group_by="ticker", threads=False)
     for t in tickers:
         try:
             if isinstance(df.columns, pd.MultiIndex):
@@ -185,7 +234,7 @@ def prefetch_yahoo(tickers: list[str]) -> None:
 
 def yahoo(ticker: str) -> pd.Series:
     if ticker not in _yahoo_cache:
-        prefetch_yahoo([ticker])
+        _yahoo_batch([ticker])
     if ticker not in _yahoo_cache:
         raise ValueError(f"Yahoo Finance returned no data for {ticker}")
     return _yahoo_cache[ticker]

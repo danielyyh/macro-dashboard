@@ -184,8 +184,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(levelname)-7s %(message)s")
+    # urllib3's retry warnings print full URLs, which can include an API key.
     for noisy in ("yfinance", "urllib3", "peewee"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
+        logging.getLogger(noisy).setLevel(logging.ERROR)
     return run(args.out)
 
 

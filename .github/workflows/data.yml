@@ -43,6 +43,9 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements.txt
       - name: Fetch, check and build data
+        env:
+          # FRED's keyless download doesn't serve cloud servers; the official API needs a free key.
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python -m pipeline.build --out site/data
       - name: Summary
         if: always()

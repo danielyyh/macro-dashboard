@@ -55,3 +55,53 @@ def test_parse_singstat_picks_real_gdp_row():
     s = sources.parse_singstat_json(json.dumps(payload))
     assert s.iloc[-1] == 6.1
     assert s.index[0] == pd.Timestamp("2026-04-01")   # pre-2000 history trimmed
+
+
+def test_parse_fred_api_json_drops_missing_values():
+    payload = {"observations": [{"date": "2026-12-08", "value": "."}, {"date": "2026-12-09", "value": "5.01"}]}
+    s = sources.parse_fred_api_json(json.dumps(payload))
+    assert s.to_dict() == {pd.Timestamp("2026-12-09"): 5.01}
+
+
+def test_fred_uses_api_when_key_is_set(monkeypatch):
+    calls = []
+    monkeypatch.setenv("FRED_API_KEY", "secret123")
+    monkeypatch.setattr(sources, "_get", lambda url, **p: calls.append((url, p)) or json.dumps(
+        {"observations": [{"date": "2026-12-09", "value": "1"}]}))
+    sources.fred("DGS10")
+    assert calls[0][0].startswith("https://api.stlouisfed.org/")
+    assert calls[0][1]["series_id"] == "DGS10"
+
+
+class _FakeSession:
+    def __init__(self, exc=None, response=None):
+        self.exc, self.response, self.calls = exc, response, 0
+
+    def get(self, *a, **k):
+        self.calls += 1
+        if self.exc:
+            raise self.exc
+        return self.response
+
+
+def test_unresponsive_host_is_skipped_for_the_rest_of_the_run(monkeypatch):
+    import requests
+    fake = _FakeSession(exc=requests.Timeout("https://slow.example/x?api_key=secret123"))
+    monkeypatch.setattr(sources, "SESSION", fake)
+    monkeypatch.setattr(sources, "_down_hosts", set())
+    with pytest.raises(sources.SourceError) as first:
+        sources._get("https://slow.example/a", api_key="secret123")
+    with pytest.raises(sources.SourceError, match="skipped"):
+        sources._get("https://slow.example/b")
+    assert fake.calls == 1
+    assert "secret123" not in str(first.value)
+
+
+def test_http_errors_never_include_the_api_key(monkeypatch):
+    class Resp:
+        ok, status_code, text = False, 400, "Bad request for /fred?api_key=secret123&x=1"
+    monkeypatch.setattr(sources, "SESSION", _FakeSession(response=Resp()))
+    monkeypatch.setattr(sources, "_down_hosts", set())
+    with pytest.raises(sources.SourceError) as err:
+        sources._get("https://api.example/fred", api_key="secret123")
+    assert "secret123" not in str(err.value) and "HTTP 400" in str(err.value)
